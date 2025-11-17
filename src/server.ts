@@ -1,8 +1,7 @@
 import { routeAgentRequest, type Schedule } from "agents";
-
 import { getSchedulePrompt } from "agents/schedule";
-
 import { AIChatAgent } from "agents/ai-chat-agent";
+
 import {
   generateId,
   streamText,
@@ -13,17 +12,19 @@ import {
   createUIMessageStreamResponse,
   type ToolSet
 } from "ai";
-import { openai } from "@ai-sdk/openai";
+
+import { env } from "cloudflare:workers";
+import { createWorkersAI } from "workers-ai-provider";
+
 import { processToolCalls, cleanupMessages } from "./utils";
 import { tools, executions } from "./tools";
-// import { env } from "cloudflare:workers";
 
-const model = openai("gpt-4o-2024-11-20");
-// Cloudflare AI Gateway
-// const openai = createOpenAI({
-//   apiKey: env.OPENAI_API_KEY,
-//   baseURL: env.GATEWAY_BASE_URL,
-// });
+/**
+ * Use Cloudflare Workers AI instead of OpenAI
+ * Model: Meta Llama 3 8B Instruct on Workers AI
+ */
+const workersai = createWorkersAI({ binding: env.AI });
+const model = workersai("@cf/meta/llama-3-8b-instruct");
 
 /**
  * Chat Agent implementation that handles real-time AI chat interactions
@@ -36,10 +37,6 @@ export class Chat extends AIChatAgent<Env> {
     onFinish: StreamTextOnFinishCallback<ToolSet>,
     _options?: { abortSignal?: AbortSignal }
   ) {
-    // const mcpConnection = await this.mcp.connect(
-    //   "https://path-to-mcp-server/sse"
-    // );
-
     // Collect all tools, including MCP tools
     const allTools = {
       ...tools,
@@ -61,13 +58,17 @@ export class Chat extends AIChatAgent<Env> {
         });
 
         const result = streamText({
-          system: `You are a helpful assistant that can do various tasks... 
+          system: `You are Cloudflare Edge Mentor, an AI agent running on Cloudflare Workers AI and the Agents SDK.
+
+You help the user think like a Cloudflare engineer:
+- explain concepts around Workers, Durable Objects, Workers AI, security, and performance at the edge
+- suggest how to design reliable, low-latency systems on Cloudflare's global network
+- be practical and concise, and when relevant suggest how something could be built on Cloudflare.
 
 ${getSchedulePrompt({ date: new Date() })}
 
 If the user asks to schedule a task, use the schedule tool to schedule the task.
 `,
-
           messages: convertToModelMessages(processedMessages),
           model,
           tools: allTools,
@@ -85,6 +86,7 @@ If the user asks to schedule a task, use the schedule tool to schedule the task.
 
     return createUIMessageStreamResponse({ stream });
   }
+
   async executeTask(description: string, _task: Schedule<string>) {
     await this.saveMessages([
       ...this.messages,
@@ -112,19 +114,16 @@ export default {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext) {
     const url = new URL(request.url);
 
+    // Frontend uses this to decide whether to show the "OpenAI key" banner.
+    // We use Workers AI instead, so always report success.
     if (url.pathname === "/check-open-ai-key") {
-      const hasOpenAIKey = !!process.env.OPENAI_API_KEY;
       return Response.json({
-        success: hasOpenAIKey
+        success: true
       });
     }
-    if (!process.env.OPENAI_API_KEY) {
-      console.error(
-        "OPENAI_API_KEY is not set, don't forget to set it locally in .dev.vars, and use `wrangler secret bulk .dev.vars` to upload it to production"
-      );
-    }
+
+    // Route the request to our agent or return 404 if not found
     return (
-      // Route the request to our agent or return 404 if not found
       (await routeAgentRequest(request, env)) ||
       new Response("Not found", { status: 404 })
     );
