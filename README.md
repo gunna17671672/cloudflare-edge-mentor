@@ -35,3 +35,4 @@ The agent acts as a “Cloudflare Edge Mentor” that explains concepts like Wor
 ```bash
 npm install
 npm start
+```

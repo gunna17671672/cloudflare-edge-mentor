@@ -208,15 +208,14 @@ export default function Chat() {
                     Welcome to Cloudflare Edge Mentor
                   </h3>
                   <p className="text-muted-foreground text-sm">
-                    Ask questions about Cloudflare’s edge platform. For
-                    example:
+                    Ask questions about Cloudflare’s edge platform. For example:
                   </p>
                   <ul className="text-sm text-left space-y-2">
                     <li className="flex items-center gap-2">
                       <span className="text-[#F48120]">•</span>
                       <span>
-                        Explain how Cloudflare Workers differ from a
-                        traditional server.
+                        Explain how Cloudflare Workers differ from a traditional
+                        server.
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
